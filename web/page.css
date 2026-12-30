@@ -1,0 +1,9 @@
+/* Only for the web version: the notes shown before the library opens */
+.gate { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 24px; background: #0b0b0d; color: #f4f4f6; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+.gate > div { max-width: 440px; text-align: center; }
+.gate img { width: 84px; border-radius: 20px; }
+.gate h1 { font-size: 26px; line-height: 1.25; margin: 18px 0 8px; }
+.gate p { color: #b3b3bd; margin: 0 0 24px; }
+.gate button { border: 0; border-radius: 999px; background: #1ed760; color: #000; font: 700 16px "Segoe UI", system-ui, sans-serif; padding: 14px 30px; cursor: pointer; }
+.gate button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.local #faBtn, .local #libSwitch, .local [data-action="phoneSetup"] { display: none; }
