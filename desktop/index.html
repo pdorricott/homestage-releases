@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0d">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../go/icon-180.png">
+<title>Homestage</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0b0d; color: #f4f4f6; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  main { height: 100%; display: grid; place-content: center; justify-items: center; text-align: center; padding: 24px; }
+  .logo { width: 84px; border-radius: 20px; margin-bottom: 18px; }
+  h1 { font-size: 26px; margin: 0 0 8px; }
+  p { color: #b3b3bd; margin: 0 0 22px; max-width: 460px; }
+  .btn { border: 0; border-radius: 999px; background: #1ed760; color: #000; font: 700 16px "Segoe UI", system-ui, sans-serif; padding: 13px 28px; cursor: pointer; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #0b0b0d; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="../go/icon-180.png" alt="">
+  <h1 id="t" role="status">Connecting to your computer</h1>
+  <p id="m">One moment.</p>
+  <button class="btn" id="retry" hidden>Try again</button>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var NTFY = 'https://ntfy.sh';
+  var hm = /^#([a-f0-9]{48})\.([a-f0-9]{48})$/.exec(location.hash) || [];
+  var key = hm[1] || '', desk = hm[2] || '';
+  try { if (key) localStorage.setItem('hsdesk', key + '.' + desk); else { var s = (localStorage.getItem('hsdesk') || '').split('.'); key = s[0] || ''; desk = s[1] || ''; } } catch (e) {}
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function sha(s) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); }
+  function b64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+
+  // the newest address the computer posted (sealed with this phone's key)
+  async function latest() {
+    var topic = 'hsg' + hex(await sha('go|' + key)).slice(0, 30);
+    var r = await fetch(NTFY + '/' + topic + '/json?poll=1&since=24h', { cache: 'no-store' });
+    var lines = (await r.text()).trim().split('\n').reverse();
+    var k = await crypto.subtle.importKey('raw', await sha('hs-go|' + key), 'AES-GCM', false, ['decrypt']);
+    for (var i = 0; i < lines.length; i++) {
+      try {
+        var m = JSON.parse(lines[i]); if (m.event !== 'message' || !m.message) continue;
+        var b = b64u(m.message);
+        var d = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, k, b.slice(12));
+        var o = JSON.parse(new TextDecoder().decode(d));
+        if (o && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(o.url)) return o.url;
+      } catch (e) {}
+    }
+    return null;
+  }
+  async function answers(url) {
+    try { var c = new AbortController(); var t = setTimeout(function () { c.abort(); }, 8000); var r = await fetch(url + '/api/hello', { cache: 'no-store', signal: c.signal }); clearTimeout(t); return r.ok; } catch (e) { return false; }
+  }
+  var frame = null, cur = null, tries = 0, looking = false;
+  function open(url) {
+    if (frame) frame.remove();
+    cur = url; tries = 0; looking = false;
+    frame = document.createElement('iframe');
+    frame.title = 'Homestage'; frame.allow = 'autoplay; fullscreen; clipboard-write; picture-in-picture';
+    frame.src = url + '/desktop#key=' + desk;
+    document.body.appendChild(frame); frame.focus();
+  }
+  async function connect() {
+    looking = true;
+    if (!frame) { $('retry').hidden = true; $('t').textContent = 'Connecting to your computer'; $('m').textContent = tries ? 'Still looking. Make sure your computer is on and Homestage is running.' : 'One moment.'; }
+    var url = null;
+    try { url = await latest(); if (url && !(await answers(url))) url = null; } catch (e) { url = null; }
+    // the same address answers again: the page inside carries on by itself
+    if (url && frame && url === cur) { looking = false; return; }
+    if (url) return open(url);
+    if (frame || ++tries < 6) { setTimeout(connect, 5000); return; }
+    tries = 0; looking = false; $('retry').hidden = false;
+    $('t').textContent = 'Can\u2019t reach your computer';
+    $('m').textContent = 'Make sure it\u2019s turned on, awake and online, and Homestage is running. It can be in the background.';
+  }
+  addEventListener('message', function (e) { if (frame && e.source === frame.contentWindow && e.origin === cur && e.data && e.data.homestage === 'lost' && !looking) connect(); });
+  $('retry').onclick = connect;
+  if (!/^[a-f0-9]{48}$/.test(key) || !/^[a-f0-9]{48}$/.test(desk)) { $('t').textContent = 'Open your personal link'; $('m').textContent = 'In Homestage on your computer, go to Settings, Homestage in Chrome, press Copy link, and open that link here once.'; return; }
+  connect();
+})();
+</script>
+</body>
+</html>
